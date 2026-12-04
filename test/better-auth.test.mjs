@@ -1,0 +1,281 @@
+// The plugin inside a real Better Auth instance on the memory adapter, driven through `auth.handler` as an
+// HTTP request and through `auth.api` as a server-side call.
+
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { afterEach, test } from 'node:test';
+
+import { betterAuth } from 'better-auth';
+import { memoryAdapter } from 'better-auth/adapters/memory';
+import { VPNDetection } from 'vpndetection';
+
+import { BLOCKED_CODE, headerIpSelector, vpndetection } from '../dist/index.js';
+
+const PUBLIC_IP = '45.83.91.1';
+const PROXY_IP = '203.0.113.7';
+const BASE_URL = 'http://localhost:3000';
+const require = createRequire(import.meta.url);
+const VERSION = require('../package.json').version;
+const BASE_VERSION = require('vpndetection/package.json').version;
+const realFetch = globalThis.fetch;
+
+afterEach(() => {
+    globalThis.fetch = realFetch;
+});
+
+// A client whose every answer is `body`, or whatever `answer` returns, recording the addresses it was asked.
+function stubClient(body = { is_vpn: true, vpn: { provider: 'nordvpn' } }, answer = undefined) {
+    const asked = [];
+    const client = new VPNDetection({
+        cache: false,
+        retries: 0,
+        fetch: async (input) => {
+            const url = new URL(typeof input === 'string' ? input : input.url);
+            const ip = decodeURIComponent(url.pathname.slice(1));
+            asked.push(ip);
+            if (answer !== undefined) {
+                return answer(ip);
+            }
+            return new Response(JSON.stringify({ ip: ip, ...body }), {
+                status: 200, headers: { 'content-type': 'application/json' },
+            });
+        },
+    });
+    return { client: client, asked: asked };
+}
+
+function makeAuth(plugin, advanced = {}) {
+    const db = { user: [], session: [], account: [], verification: [] };
+    const logs = [];
+    const auth = betterAuth({
+        baseURL: BASE_URL,
+        secret: 'a-test-secret-that-is-at-least-32-characters-long',
+        database: memoryAdapter(db),
+        emailAndPassword: { enabled: true },
+        advanced: advanced,
+        logger: {
+            log: (level, message) => {
+                logs.push({ level: level, message: message });
+            },
+        },
+        plugins: [plugin],
+    });
+    return { auth: auth, db: db, logs: logs };
+}
+
+let n = 0;
+async function signUp(auth, headers = { 'x-forwarded-for': PUBLIC_IP }) {
+    n += 1;
+    const res = await auth.handler(new Request(`${BASE_URL}/api/auth/sign-up/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE_URL, ...headers },
+        body: JSON.stringify({ email: `user${n}@example.com`, password: 'correct-horse-battery', name: 'User' }),
+    }));
+    return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+async function signIn(auth, headers = { 'x-forwarded-for': PUBLIC_IP }) {
+    const res = await auth.handler(new Request(`${BASE_URL}/api/auth/sign-in/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE_URL, ...headers },
+        body: JSON.stringify({ email: 'nobody@example.com', password: 'correct-horse-battery' }),
+    }));
+    return { status: res.status };
+}
+
+test('a VPN sign-up is refused with 403 and its code, and no user is made', async () => {
+    const { client, asked } = stubClient();
+    const { auth, db } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 403);
+    assert.equal(res.body.code, BLOCKED_CODE);
+    assert.equal(res.body.message, 'Access from this network is not allowed.');
+    assert.deepEqual(asked, [PUBLIC_IP]);
+    assert.equal(db.user.length, 0);
+});
+
+test('a clean sign-up goes through and makes the user', async () => {
+    const { client, asked } = stubClient({ is_vpn: false });
+    const { auth, db } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 200);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+    assert.equal(db.user.length, 1);
+});
+
+test('the message is yours to set', async () => {
+    const { client } = stubClient();
+    const { auth } = makeAuth(vpndetection({
+        client: client, blockCondition: { isVpn: true }, message: 'Turn off your VPN to sign up.',
+    }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 403);
+    assert.equal(res.body.message, 'Turn off your VPN to sign up.');
+});
+
+test('without a blockCondition nobody is refused, and onLookup sees each answer', async () => {
+    const { client } = stubClient();
+    const seen = [];
+    const { auth, db } = makeAuth(vpndetection({
+        client: client,
+        onLookup: (lookup, request) => {
+            seen.push({ ip: lookup.ip, isVpn: lookup.result?.isVpn, path: request.path });
+        },
+    }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 200);
+    assert.equal(db.user.length, 1);
+    assert.deepEqual(seen, [{ ip: PUBLIC_IP, isVpn: true, path: '/sign-up/email' }]);
+});
+
+test('sign-in is not checked by default, and is with paths', async () => {
+    const first = stubClient();
+    const plain = makeAuth(vpndetection({ client: first.client, blockCondition: { isVpn: true } }));
+    assert.equal((await signIn(plain.auth)).status, 401);
+    assert.deepEqual(first.asked, []);
+
+    const second = stubClient();
+    const wide = makeAuth(vpndetection({
+        client: second.client, blockCondition: { isVpn: true }, paths: ['/sign-up/email', '/sign-in/*'],
+    }));
+    assert.equal((await signIn(wide.auth)).status, 403);
+    assert.deepEqual(second.asked, [PUBLIC_IP]);
+});
+
+test('a path not starting with a slash is refused when the plugin is built', () => {
+    assert.throws(() => vpndetection({ paths: ['sign-up/email'] }), /must start with "\/"/);
+});
+
+test('a blockCondition that constrains nothing is refused when the plugin is built', () => {
+    assert.throws(() => vpndetection({ blockCondition: { isVpn: false } }), /constrains nothing/);
+});
+
+test('a failed lookup lets the sign-up through and is logged as a warning', async () => {
+    const { client } = stubClient(undefined, () => {
+        throw new TypeError('fetch failed');
+    });
+    const { auth, db, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 200);
+    assert.equal(db.user.length, 1);
+    const line = logs.find((l) => l.message.includes('vpndetection: lookup of'));
+    assert.ok(line, JSON.stringify(logs));
+    assert.equal(line.level, 'warn');
+    assert.match(line.message, /let through/);
+});
+
+test('failClosed refuses the sign-up when the lookup fails', async () => {
+    const { client } = stubClient(undefined, () => {
+        throw new TypeError('fetch failed');
+    });
+    const { auth, db } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true }, failClosed: true }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 403);
+    assert.equal(db.user.length, 0);
+});
+
+test('a spent quota lets the sign-up through, logged at error level, and is not retried', async () => {
+    const { client, asked } = stubClient(undefined, () => new Response(
+        JSON.stringify({ error: 'quota_exceeded', message: 'quota exceeded' }),
+        { status: 429, headers: { 'content-type': 'application/json' } },
+    ));
+    const { auth, db, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 200);
+    assert.equal(db.user.length, 1);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+    const line = logs.find((l) => l.message.includes('vpndetection: lookup of'));
+    assert.ok(line, JSON.stringify(logs));
+    assert.equal(line.level, 'error');
+});
+
+test('a free key\'s answer without is_vpn matches no isVpn condition', async () => {
+    const { client, asked } = stubClient({ is_tor: false, is_relay: false });
+    const seen = [];
+    const { auth, db } = makeAuth(vpndetection({
+        client: client,
+        blockCondition: { isVpn: true },
+        onMissingField: 'ignore',
+        onLookup: (lookup) => {
+            seen.push(lookup);
+        },
+    }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 200);
+    assert.equal(db.user.length, 1);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].result.isVpn, undefined);
+    assert.equal(seen[0].blocked, false);
+});
+
+test('the address is Better Auth\'s own: one X-Forwarded-For entry, or past trustedProxies', async () => {
+    const one = stubClient({ is_vpn: false });
+    const plain = makeAuth(vpndetection({ client: one.client }));
+    await signUp(plain.auth, { 'x-forwarded-for': PUBLIC_IP });
+    assert.deepEqual(one.asked, [PUBLIC_IP]);
+
+    const chain = stubClient({ is_vpn: false });
+    const trusted = makeAuth(vpndetection({ client: chain.client }), {
+        ipAddress: { trustedProxies: [`${PROXY_IP}/32`] },
+    });
+    await signUp(trusted.auth, { 'x-forwarded-for': `1.1.1.1, ${PUBLIC_IP}, ${PROXY_IP}` });
+    assert.deepEqual(chain.asked, [PUBLIC_IP]);
+
+    const header = stubClient({ is_vpn: false });
+    const edge = makeAuth(vpndetection({ client: header.client }), {
+        ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+    });
+    await signUp(edge.auth, { 'cf-connecting-ip': PUBLIC_IP, 'x-forwarded-for': '1.1.1.1' });
+    assert.deepEqual(header.asked, [PUBLIC_IP]);
+});
+
+test('a chain Better Auth cannot trust is not looked up, and the sign-up goes through with a warning', async () => {
+    const { client, asked } = stubClient();
+    const { auth, db, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth, { 'x-forwarded-for': `1.1.1.1, ${PUBLIC_IP}` });
+    assert.equal(res.status, 200);
+    assert.equal(db.user.length, 1);
+    // Better Auth falls back to the loopback outside production, which is a bogon answered locally.
+    assert.ok(asked.length === 0, JSON.stringify(asked));
+    assert.ok(logs.length > 0);
+});
+
+test('a selector of yours replaces Better Auth\'s address', async () => {
+    const { client, asked } = stubClient();
+    const { auth } = makeAuth(vpndetection({
+        client: client, blockCondition: { isVpn: true }, ipSelector: headerIpSelector('CF-Connecting-IP'),
+    }));
+    const res = await signUp(auth, { 'cf-connecting-ip': PUBLIC_IP });
+    assert.equal(res.status, 403);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+});
+
+test('a server-side auth.api call is checked from the headers it is given', async () => {
+    const { client, asked } = stubClient();
+    const { auth, db } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    await assert.rejects(
+        auth.api.signUpEmail({
+            body: { email: 'server@example.com', password: 'correct-horse-battery', name: 'Server' },
+            headers: new Headers({ 'x-forwarded-for': PUBLIC_IP }),
+        }),
+        (err) => err.status === 'FORBIDDEN' && err.body?.code === BLOCKED_CODE,
+    );
+    assert.deepEqual(asked, [PUBLIC_IP]);
+    assert.equal(db.user.length, 0);
+});
+
+test('every lookup names this plugin first in its User-Agent, then the SDK', async () => {
+    const agents = [];
+    globalThis.fetch = async (input, init) => {
+        const request = new Request(input, init);
+        agents.push(request.headers.get('user-agent'));
+        return new Response(JSON.stringify({ ip: PUBLIC_IP, is_vpn: true }), {
+            status: 200, headers: { 'content-type': 'application/json' },
+        });
+    };
+    const { auth } = makeAuth(vpndetection({ apiKey: 'test-key', cache: false, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth);
+    assert.equal(res.status, 403);
+    assert.deepEqual(agents, [`vpndetection-better-auth/${VERSION} vpndetection-nodejs/${BASE_VERSION}`]);
+});

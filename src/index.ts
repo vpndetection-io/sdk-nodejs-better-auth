@@ -1,0 +1,160 @@
+import { createRequire } from 'node:module';
+
+import type { BetterAuthPlugin } from 'better-auth';
+import { APIError, createAuthMiddleware, getIP } from 'better-auth/api';
+import { CappedAnswerError, VPNDetection } from 'vpndetection';
+import { bindSelectors, createCore } from 'vpndetection/middleware';
+import type { IpSelector, Lookup, MiddlewareOptions } from 'vpndetection/middleware';
+
+export type { BlockCondition, IpSelector, Lookup, NumericBound } from 'vpndetection/middleware';
+
+const VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version;
+const USER_AGENT = `vpndetection-better-auth/${VERSION}`;
+
+/** The paths checked when `paths` is not given: an email and password sign-up. */
+export const DEFAULT_PATHS: readonly string[] = ['/sign-up/email'];
+
+/** The error code a refused request answers with, beside its message. */
+export const BLOCKED_CODE = 'VPNDETECTION_BLOCKED';
+
+/**
+ * What a hook sees of the request it runs for: its headers, the request itself when it came over HTTP,
+ * and Better Auth's options, which say how Better Auth reads a client address.
+ */
+export interface AuthRequest {
+    path: string;
+    headers?: Headers;
+    request?: Request;
+    options: Parameters<typeof getIP>[1];
+}
+
+export interface Options extends MiddlewareOptions<AuthRequest> {
+    /**
+     * The endpoints to check, as Better Auth names them. Defaults to `['/sign-up/email']`. A path ending in
+     * `*` matches every path that starts with what comes before it: `'/sign-in/*'` checks every sign-in.
+     */
+    paths?: readonly string[];
+    /** The message a refused request answers with. Defaults to `Access from this network is not allowed.` */
+    message?: string;
+    /** Called with the answer of every lookup the plugin makes, refused or not, before it refuses one. */
+    onLookup?: (lookup: Lookup, request: AuthRequest) => void | Promise<void>;
+}
+
+/**
+ * Check the visitor behind a sign-up against VPNDetection, and refuse one whose answer matches
+ * `blockCondition` with a `403`.
+ *
+ * Without a `blockCondition` it refuses nobody, and only hands each answer to `onLookup`.
+ *
+ * A lookup that fails (network, a timeout, a spent quota, an outage of ours) lets the request through and is
+ * logged through Better Auth's logger, unless you set `failClosed`. A key past its organization's quota is
+ * one: the client raises `quota_exceeded`, and no condition is evaluated.
+ */
+export function vpndetection(options: Options = {}): BetterAuthPlugin {
+    let logger: { warn: (message: string) => void; error: (message: string) => void } | undefined;
+    const warn = options.onWarn ?? ((message: string) => (logger?.warn ?? console.warn)(message));
+    const error = options.onError ?? ((message: string) => (logger?.error ?? console.error)(message));
+    const client = options.client ?? new VPNDetection({
+        apiKey: options.apiKey,
+        baseUrl: options.baseUrl,
+        cache: options.cache,
+        fetch: named((input, init) => globalThis.fetch(input, init)),
+    });
+    const core = createCore<AuthRequest>(
+        { ...options, client: client, onWarn: warn, onError: error },
+        defaultIpSelector,
+        selectors.userAgentSelector,
+    );
+    const matches = pathMatcher(options.paths ?? DEFAULT_PATHS);
+    const message = options.message ?? 'Access from this network is not allowed.';
+
+    return {
+        id: 'vpndetection',
+        init: (ctx) => {
+            logger = {
+                warn: (text: string) => ctx.logger.warn(text),
+                error: (text: string) => ctx.logger.error(text),
+            };
+        },
+        hooks: {
+            before: [{
+                matcher: (ctx) => ctx.path !== undefined && matches(ctx.path),
+                handler: createAuthMiddleware(async (ctx) => {
+                    const request: AuthRequest = {
+                        path: ctx.path ?? '',
+                        headers: ctx.headers,
+                        request: ctx.request,
+                        options: ctx.context.options,
+                    };
+                    const lookup = await core.evaluate(request);
+                    if (lookup === undefined) {
+                        return;
+                    }
+                    // A capped answer is logged by the core, once a minute; any other failure on each request.
+                    if (lookup.error !== undefined && !(lookup.error instanceof CappedAnswerError)) {
+                        const log = lookup.error.kind === 'quota_exceeded' ? error : warn;
+                        log(`vpndetection: lookup of ${lookup.ip ?? 'no address'} for ${request.path} failed, `
+                            + `${lookup.blocked ? 'refused (failClosed)' : 'let through'}: ${lookup.error.message}`);
+                    }
+                    await options.onLookup?.(lookup, request);
+                    if (lookup.blocked) {
+                        throw APIError.from('FORBIDDEN', { message: message, code: BLOCKED_CODE });
+                    }
+                }),
+            }],
+        },
+    } satisfies BetterAuthPlugin;
+}
+
+const view = (request: AuthRequest) => ({
+    header: (name: string) => (request.headers ?? request.request?.headers)?.get(name) ?? undefined,
+    frameworkIp: () => getIP(request.request ?? request.headers ?? new Headers(), request.options) ?? undefined,
+});
+
+const selectors = bindSelectors<AuthRequest>(view);
+
+/**
+ * The address Better Auth itself resolves, as its rate limiter does: the headers named in
+ * `advanced.ipAddress.ipAddressHeaders` (`X-Forwarded-For` by default), walked past
+ * `advanced.ipAddress.trustedProxies`. With no trusted proxy set, Better Auth takes `X-Forwarded-For` only
+ * when it holds one address, and with `disableIpTracking` it resolves none, which leaves every request
+ * unchecked with a warning. Set those options for your edge, or pick another selector.
+ */
+export const defaultIpSelector: IpSelector<AuthRequest> = selectors.defaultIpSelector;
+
+/**
+ * An address from `X-Forwarded-For`.
+ *
+ * **The left-most entry is whatever the caller sent**, since proxies append, so this is only trustworthy
+ * when an edge you control overwrites the header. When you know how many proxies sit in front, count from
+ * the right instead: `xffIpSelector({ depth: 1 })` is the address your nearest proxy saw.
+ */
+export const xffIpSelector: (options?: { depth?: number }) => IpSelector<AuthRequest> = selectors.xffIpSelector;
+
+/**
+ * An address from a single-value header your edge writes: `headerIpSelector('CF-Connecting-IP')` behind
+ * Cloudflare, `headerIpSelector('True-Client-IP')` behind Akamai. Falls back to Better Auth's own address
+ * when the header is absent.
+ */
+export const headerIpSelector: (name: string) => IpSelector<AuthRequest> = selectors.headerIpSelector;
+
+function pathMatcher(paths: readonly string[]): (path: string) => boolean {
+    for (const p of paths) {
+        if (typeof p !== 'string' || !p.startsWith('/')) {
+            throw new Error(`vpndetection: each of paths must start with "/", got ${JSON.stringify(p)}`);
+        }
+    }
+    const exact = new Set(paths.filter((p) => !p.endsWith('*')));
+    const prefixes = paths.filter((p) => p.endsWith('*')).map((p) => p.slice(0, -1));
+    return (path) => exact.has(path) || prefixes.some((prefix) => path.startsWith(prefix));
+}
+
+// Names this plugin before the SDK in every lookup's User-Agent, as the SDK leaves room for.
+function named(inner: typeof globalThis.fetch): typeof globalThis.fetch {
+    return (input, init) => {
+        const request = new Request(input, init);
+        const sdk = request.headers.get('User-Agent');
+        request.headers.set('User-Agent', sdk === null ? USER_AGENT : `${USER_AGENT} ${sdk}`);
+        return inner(request);
+    };
+}
