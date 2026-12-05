@@ -184,9 +184,10 @@ test('a spent quota lets the sign-up through, logged at error level, and is not 
     assert.equal(res.status, 200);
     assert.equal(db.user.length, 1);
     assert.deepEqual(asked, [PUBLIC_IP]);
-    const line = logs.find((l) => l.message.includes('vpndetection: lookup of'));
-    assert.ok(line, JSON.stringify(logs));
-    assert.equal(line.level, 'error');
+    // The core writes the line, once a minute, through the logger the plugin hands it: Better Auth's.
+    const lines = logs.filter((l) => /quota_exceeded/.test(l.message));
+    assert.equal(lines.length, 1, JSON.stringify(logs));
+    assert.equal(lines[0].level, 'error');
 });
 
 test('a free key\'s answer without is_vpn matches no isVpn condition', async () => {

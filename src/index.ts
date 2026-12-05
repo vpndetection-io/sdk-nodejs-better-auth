@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getIP } from 'better-auth/api';
-import { CappedAnswerError, VPNDetection } from 'vpndetection';
+import { VPNDetection } from 'vpndetection';
 import { bindSelectors, createCore } from 'vpndetection/middleware';
 import type { IpSelector, Lookup, MiddlewareOptions } from 'vpndetection/middleware';
 
@@ -48,7 +48,8 @@ export interface Options extends MiddlewareOptions<AuthRequest> {
  *
  * A lookup that fails (network, a timeout, a spent quota, an outage of ours) lets the request through and is
  * logged through Better Auth's logger, unless you set `failClosed`. A key past its organization's quota is
- * one: the client raises `quota_exceeded`, and no condition is evaluated.
+ * one: the client raises `quota_exceeded`, no condition is evaluated, and it is logged at error level at most
+ * once a minute, however many sign-ups it fails.
  */
 export function vpndetection(options: Options = {}): BetterAuthPlugin {
     let logger: { warn: (message: string) => void; error: (message: string) => void } | undefined;
@@ -90,10 +91,10 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
                     if (lookup === undefined) {
                         return;
                     }
-                    // A capped answer is logged by the core, once a minute; any other failure on each request.
-                    if (lookup.error !== undefined && !(lookup.error instanceof CappedAnswerError)) {
-                        const log = lookup.error.kind === 'quota_exceeded' ? error : warn;
-                        log(`vpndetection: lookup of ${lookup.ip ?? 'no address'} for ${request.path} failed, `
+                    // A spent quota and a capped answer are logged by the core, at error level once a minute;
+                    // any other failure here, on each request.
+                    if (lookup.error !== undefined && lookup.error.kind !== 'quota_exceeded') {
+                        warn(`vpndetection: lookup of ${lookup.ip ?? 'no address'} for ${request.path} failed, `
                             + `${lookup.blocked ? 'refused (failClosed)' : 'let through'}: ${lookup.error.message}`);
                     }
                     await options.onLookup?.(lookup, request);

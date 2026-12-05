@@ -20,7 +20,7 @@ const BASE_URL = 'http://localhost:3000';
 const MEMBER = {
     is_vpn: 'isVpn', is_hosting: 'isHosting', is_relay: 'isRelay', is_tor: 'isTor',
     is_cdn: 'isCdn', is_resproxy: 'isResproxy', is_dcproxy: 'isDcproxy', is_mobproxy: 'isMobproxy',
-    is_pubproxy: 'isPubproxy',
+    is_pubproxy: 'isPubproxy', is_ispproxy: 'isIspproxy',
 };
 
 function toIdiom(condition) {
@@ -30,13 +30,13 @@ function toIdiom(condition) {
     return Object.fromEntries(Object.entries(condition).map(([k, v]) => [MEMBER[k] ?? k, v]));
 }
 
-function clientAnswering(body) {
+function clientAnswering(body, status = 200, headers = {}) {
     return new VPNDetection({
         cache: false,
         retries: 0,
         apiKey: 'key',
         fetch: async () => new Response(JSON.stringify(body ?? {}), {
-            status: 200, headers: { 'content-type': 'application/json' },
+            status: status, headers: { 'content-type': 'application/json', ...headers },
         }),
     });
 }
@@ -139,6 +139,39 @@ test('corpus: a capped lookup is a failed lookup', async () => {
     const closed = signUps({
         client: clientAnswering(c.body), ipSelector: () => c.body.ip, blockCondition: toIdiom(c.condition),
         failClosed: true, onError: () => {},
+    });
+    assert.equal(await closed.signUp() === 200, c.expect.failClosed.passes, c.why);
+});
+
+// A key past its quota is refused with a 429 quota_exceeded, with no Retry-After and no answer (the corpus's
+// `quotaSpent`). It is a failed lookup like the capped one, so the sign-up passes (failClosed refuses it), and it
+// is logged at error level, naming quota_exceeded, once a minute however many sign-ups it fails: the core logs
+// it, and the plugin adds no line of its own per sign-up.
+test('corpus: a spent quota is a failed lookup, logged once a minute', async () => {
+    const c = data.middleware.quotaSpent;
+    const ip = '45.83.91.1';
+    const logs = [];
+    const warnings = [];
+    const open = signUps({
+        client: clientAnswering(c.body, c.status, c.headers), ipSelector: () => ip,
+        blockCondition: toIdiom(c.condition), onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 4; i++) {
+        assert.equal(await open.signUp() === 200, c.expect.failOpen.passes, c.why);
+    }
+    for (const lookup of open.lookups) {
+        assert.equal(lookup.result !== undefined, c.expect.failOpen.attached, c.why);
+        assert.equal(lookup.error?.kind, 'quota_exceeded', c.why);
+        assert.equal(lookup.error?.status, 429, c.why);
+        assert.equal(lookup.blocked, false, c.why);
+    }
+    assert.equal(logs.length, 1, `one log a minute, not one per sign-up: ${logs.join('; ')}`);
+    assert.match(logs[0], new RegExp(c.expect.log.names), c.why);
+    assert.deepEqual(warnings, [], 'no condition was evaluated, so no plan gap is reported');
+
+    const closed = signUps({
+        client: clientAnswering(c.body, c.status, c.headers), ipSelector: () => ip,
+        blockCondition: toIdiom(c.condition), failClosed: true, onError: () => {},
     });
     assert.equal(await closed.signUp() === 200, c.expect.failClosed.passes, c.why);
 });

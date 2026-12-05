@@ -55,6 +55,7 @@ blockCondition: { isVpn: true }                                       // any VPN
 blockCondition: [{ isVpn: true }, { isTor: true }, { isRelay: true }] // a list is OR
 blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one provider, on the Data plan
 blockCondition: { isHosting: true }                                   // a datacenter, on the Data plan
+blockCondition: { isIspproxy: true }                                  // an ISP proxy, on the Data plan
 blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold, on the Data plan
 ```
 
@@ -102,13 +103,13 @@ The left-most `X-Forwarded-For` entry is whatever the visitor sent, so `xffIpSel
 
 ## When a lookup fails
 
-A lookup that fails (a network error, a timeout, a spent quota, an outage of ours) lets the sign-up through and logs it through Better Auth's logger, a spent quota at error level. `failClosed: true` refuses the sign-up instead. A lookup holds the request for at most 2.5 seconds (`timeoutMs`) and is not retried (`retries`).
+A lookup that fails (a network error, a timeout, a spent quota, an outage of ours) lets the sign-up through and logs it through Better Auth's logger, a spent quota at error level and at most once a minute, however many sign-ups it fails. `failClosed: true` refuses the sign-up instead. A lookup holds the request for at most 2.5 seconds (`timeoutMs`) and is not retried (`retries`).
 
 Each answer is cached per address for the client's default time, so a burst of sign-ups from one address makes one lookup. Pass `client` to share an existing `VPNDetection` client and its cache.
 
 ## Absent is not false
 
-A free key's answers leave out the hosting and proxy flags and the AS's `type`, and `isVpn` can be absent from an answer too. A field the answer leaves out is `undefined`, never `false`, and a condition on it never matches: the plugin warns once (`onMissingField`, `'throw'` to make it an error, `'ignore'` to say nothing).
+A free key's answers leave out the hosting flag, the five proxy flags (`isIspproxy` among them) and the AS's `type`, and `isVpn` can be absent from an answer too. A field the answer leaves out is `undefined`, never `false`, and a condition on it never matches: the plugin warns once (`onMissingField`, `'throw'` to make it an error, `'ignore'` to say nothing).
 
 ## Other Libraries
 

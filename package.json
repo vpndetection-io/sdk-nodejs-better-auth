@@ -44,7 +44,7 @@
         "node": ">=22"
     },
     "dependencies": {
-        "vpndetection": "^6.0.0"
+        "vpndetection": "^6.1.0"
     },
     "peerDependencies": {
         "better-auth": ">=1.7"
