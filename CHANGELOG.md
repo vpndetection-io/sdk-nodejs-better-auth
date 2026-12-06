@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.1 - 2026-12-06
+
+### Fixes
+
+- Check a sign-up behind a forwarded chain and from IPv6 at the visitor's own address: an `X-Forwarded-For` the visitor sent no longer skips the check behind an appending proxy, and an IPv6 visitor is no longer looked up as their /64 ([`15d4f72`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/15d4f7212ff9856ca78c92966989ad70905cf169))
+
 ## 1.0.0 - 2026-12-06
 
 ### Features
