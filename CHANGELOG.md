@@ -1,3 +1,13 @@
 # Changelog
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
+
+## 1.0.0 - 2026-12-06
+
+### Features
+
+- Check each email sign-up against VPNDetection before Better Auth writes the user, and refuse what `blockCondition` matches with a 403 and the code `VPNDETECTION_BLOCKED` ([`8cae81a`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/8cae81ad34d1da87f9927dd69fde59c5b25e0e16))
+- Choose the Better Auth paths it checks with `paths`, `/sign-up/email` by default, a trailing `*` matching every path that starts with it ([`8cae81a`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/8cae81ad34d1da87f9927dd69fde59c5b25e0e16))
+- Read the client address Better Auth itself resolves, as its rate limiter does, or your own with `ipSelector`, `headerIpSelector` and `xffIpSelector` ([`8cae81a`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/8cae81ad34d1da87f9927dd69fde59c5b25e0e16))
+- Fail open on any failed lookup, logged through Better Auth's logger, unless `failClosed` is set, with a 2.5-second bound and each answer cached per address ([`8cae81a`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/8cae81ad34d1da87f9927dd69fde59c5b25e0e16))
+- Require vpndetection 6.1.0: ISP proxies, and a spent quota logged once a minute ([`d5cf240`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/d5cf240e20f006d2328c2684890eaad2f895c5da))
