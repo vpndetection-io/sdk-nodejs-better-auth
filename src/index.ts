@@ -68,6 +68,7 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
     );
     const matches = pathMatcher(options.paths ?? DEFAULT_PATHS);
     const message = options.message ?? 'Access from this network is not allowed.';
+    let warnedChain = false;
 
     return {
         id: 'vpndetection',
@@ -91,6 +92,13 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
                     if (lookup === undefined) {
                         return;
                     }
+                    if (!warnedChain && options.ipSelector === undefined && lookup.ip !== undefined
+                        && lookup.ip === nearestHop(request)) {
+                        warnedChain = true;
+                        warn('vpndetection: X-Forwarded-For holds more than one address and Better Auth trusts no '
+                            + 'proxy, so each sign-up is checked at its right-most entry, the address your nearest '
+                            + 'proxy saw. Behind more than one proxy, list them in advanced.ipAddress.trustedProxies.');
+                    }
                     // A spent quota and a capped answer are logged by the core, at error level once a minute;
                     // any other failure here, on each request.
                     if (lookup.error !== undefined && lookup.error.kind !== 'quota_exceeded') {
@@ -108,18 +116,50 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
 }
 
 const view = (request: AuthRequest) => ({
-    header: (name: string) => (request.headers ?? request.request?.headers)?.get(name) ?? undefined,
-    frameworkIp: () => getIP(request.request ?? request.headers ?? new Headers(), request.options) ?? undefined,
+    header: (name: string) => header(request, name),
+    frameworkIp: () => getIP(request.request ?? request.headers ?? new Headers(), fullLength(request.options))
+        ?? nearestHop(request),
 });
+
+function header(request: AuthRequest, name: string): string | undefined {
+    return (request.headers ?? request.request?.headers)?.get(name) ?? undefined;
+}
+
+// Better Auth's options with `ipv6Subnet` at 128 for this call alone: its own default shortens an IPv6 address to
+// its /64 for the rate limiter, and the zero address of a visitor's network misses every exit held per address.
+function fullLength(options: AuthRequest['options']): AuthRequest['options'] {
+    const advanced = options.advanced ?? {};
+    return { ...options, advanced: { ...advanced, ipAddress: { ...advanced.ipAddress, ipv6Subnet: 128 } } };
+}
+
+/**
+ * The right-most entry of a forwarded chain Better Auth resolves nothing from: with no `trustedProxies` it takes a
+ * header only when it holds one entry, so a visitor who sends an `X-Forwarded-For` of their own, which a proxy
+ * then appends to, would otherwise go unchecked. The right-most entry is the address the nearest proxy saw.
+ */
+function nearestHop(request: AuthRequest): string | undefined {
+    const settings = request.options.advanced?.ipAddress;
+    if (settings?.disableIpTracking === true || (settings?.trustedProxies?.length ?? 0) > 0) {
+        return undefined;
+    }
+    for (const name of settings?.ipAddressHeaders ?? ['x-forwarded-for']) {
+        const chain = (header(request, name) ?? '').split(',').map((e) => e.trim()).filter((e) => e !== '');
+        if (chain.length > 1) {
+            return chain[chain.length - 1];
+        }
+    }
+    return undefined;
+}
 
 const selectors = bindSelectors<AuthRequest>(view);
 
 /**
  * The address Better Auth itself resolves, as its rate limiter does: the headers named in
  * `advanced.ipAddress.ipAddressHeaders` (`X-Forwarded-For` by default), walked past
- * `advanced.ipAddress.trustedProxies`. With no trusted proxy set, Better Auth takes `X-Forwarded-For` only
- * when it holds one address, and with `disableIpTracking` it resolves none, which leaves every request
- * unchecked with a warning. Set those options for your edge, or pick another selector.
+ * `advanced.ipAddress.trustedProxies`, at full length for an IPv6 address. With no trusted proxy set, Better
+ * Auth takes `X-Forwarded-For` only when it holds one address; a longer chain is checked at its right-most
+ * entry, the address your nearest proxy saw, with a warning. With `disableIpTracking` it resolves none, which
+ * leaves every request unchecked with a warning. Set those options for your edge, or pick another selector.
  */
 export const defaultIpSelector: IpSelector<AuthRequest> = selectors.defaultIpSelector;
 

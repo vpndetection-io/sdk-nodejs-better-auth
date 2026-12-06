@@ -231,15 +231,26 @@ test('the address is Better Auth\'s own: one X-Forwarded-For entry, or past trus
     assert.deepEqual(header.asked, [PUBLIC_IP]);
 });
 
-test('a chain Better Auth cannot trust is not looked up, and the sign-up goes through with a warning', async () => {
+test('an X-Forwarded-For the visitor sent is no way past the check: a chain is checked at its right-most entry', async () => {
     const { client, asked } = stubClient();
     const { auth, db, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
-    const res = await signUp(auth, { 'x-forwarded-for': `1.1.1.1, ${PUBLIC_IP}` });
-    assert.equal(res.status, 200);
-    assert.equal(db.user.length, 1);
-    // Better Auth falls back to the loopback outside production, which is a bogon answered locally.
-    assert.ok(asked.length === 0, JSON.stringify(asked));
-    assert.ok(logs.length > 0);
+    // What one appending proxy forwards for a visitor who sent no X-Forwarded-For, then for one who sent 1.1.1.1.
+    assert.equal((await signUp(auth, { 'x-forwarded-for': PUBLIC_IP })).status, 403);
+    assert.equal((await signUp(auth, { 'x-forwarded-for': `1.1.1.1, ${PUBLIC_IP}` })).status, 403);
+    assert.equal((await signUp(auth, { 'x-forwarded-for': `1.1.1.1, ${PUBLIC_IP}` })).status, 403);
+    assert.equal(db.user.length, 0);
+    assert.deepEqual(asked, [PUBLIC_IP, PUBLIC_IP, PUBLIC_IP]);
+    const chainWarnings = logs.filter((l) => l.level === 'warn' && l.message.includes('right-most'));
+    assert.equal(chainWarnings.length, 1, JSON.stringify(logs));
+});
+
+test('an IPv6 visitor is looked up at their own address, not the /64 Better Auth keys its rate limiter on', async () => {
+    const { client, asked } = stubClient();
+    const { auth } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const res = await signUp(auth, { 'x-forwarded-for': '2001:1600:18:20a::192' });
+    assert.equal(res.status, 403);
+    // Better Auth writes an IPv6 address out in full.
+    assert.deepEqual(asked, ['2001:1600:0018:020a:0000:0000:0000:0192']);
 });
 
 test('a selector of yours replaces Better Auth\'s address', async () => {
