@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.2 - 2026-12-10
+
+### Features
+
+- Warn at build of an option it does not read, on vpndetection 6.2.0 ([`4dd8bcc`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/4dd8bcc1c61becad79a083027d0b91cadfcc1051))
+
 ## 1.0.1 - 2026-12-06
 
 ### Fixes
