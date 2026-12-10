@@ -150,6 +150,49 @@ test('a blockCondition that constrains nothing is refused when the plugin is bui
     assert.throws(() => vpndetection({ blockCondition: { isVpn: false } }), /constrains nothing/);
 });
 
+// A key it does not read did nothing: a misspelled `blockCondition` blocked nobody without a word.
+// Better Auth's logger is not up when the plugin is built: `onWarn` takes the warning, else `console.warn`.
+test('a key the plugin does not read warns once when it is built, naming the options', () => {
+    const warned = [];
+    vpndetection({ blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
+    assert.deepEqual(warned, [
+        'vpndetection: unknown option "blockConditon", which does nothing. The options are allowBots, '
+        + 'apiKey, baseUrl, blockCondition, cache, client, failClosed, ipSelector, message, onError, '
+        + 'onLookup, onMissingField, onWarn, paths, retries, skip, timeoutMs.',
+    ]);
+});
+
+test('without an onWarn the warning goes to console.warn', (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    vpndetection({ blockConditon: { isVpn: true } });
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(warn.mock.calls[0].arguments[0], /^vpndetection: unknown option "blockConditon"/);
+});
+
+test('every option it reads, paths, message and onLookup included, warns nothing when it is built', () => {
+    const warned = [];
+    vpndetection({
+        client: stubClient().client,
+        apiKey: 'key',
+        baseUrl: 'https://example.test',
+        cache: false,
+        timeoutMs: 1000,
+        retries: 0,
+        ipSelector: () => PUBLIC_IP,
+        blockCondition: { isVpn: true },
+        failClosed: false,
+        allowBots: false,
+        onMissingField: 'warn',
+        skip: () => false,
+        onWarn: (message) => warned.push(message),
+        onError: () => {},
+        paths: ['/sign-up/email'],
+        message: 'No.',
+        onLookup: () => {},
+    });
+    assert.deepEqual(warned, []);
+});
+
 test('a failed lookup lets the sign-up through and is logged as a warning', async () => {
     const { client } = stubClient(undefined, () => {
         throw new TypeError('fetch failed');

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getIP } from 'better-auth/api';
 import { VPNDetection } from 'vpndetection';
-import { bindSelectors, createCore } from 'vpndetection/middleware';
+import { bindSelectors, createCore, warnUnknownOptions } from 'vpndetection/middleware';
 import type { IpSelector, Lookup, MiddlewareOptions } from 'vpndetection/middleware';
 
 export type { BlockCondition, IpSelector, Lookup, NumericBound } from 'vpndetection/middleware';
@@ -52,6 +52,7 @@ export interface Options extends MiddlewareOptions<AuthRequest> {
  * once a minute, however many sign-ups it fails.
  */
 export function vpndetection(options: Options = {}): BetterAuthPlugin {
+    warnUnknownOptions(options, Object.keys(ADAPTER_OPTIONS));
     let logger: { warn: (message: string) => void; error: (message: string) => void } | undefined;
     const warn = options.onWarn ?? ((message: string) => (logger?.warn ?? console.warn)(message));
     const error = options.onError ?? ((message: string) => (logger?.error ?? console.error)(message));
@@ -114,6 +115,13 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
         },
     } satisfies BetterAuthPlugin;
 }
+
+// Typed over the interface, so `tsc` fails once Options gains a key this list lacks.
+const ADAPTER_OPTIONS: Record<Exclude<keyof Options, keyof MiddlewareOptions<AuthRequest>>, true> = {
+    paths: true,
+    message: true,
+    onLookup: true,
+};
 
 const view = (request: AuthRequest) => ({
     header: (name: string) => header(request, name),

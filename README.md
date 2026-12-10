@@ -107,6 +107,8 @@ A lookup that fails (a network error, a timeout, a spent quota, an outage of our
 
 Each answer is cached per address for the client's default time, so a burst of sign-ups from one address makes one lookup. Pass `client` to share an existing `VPNDetection` client and its cache.
 
+An option the plugin does not read, such as `blockConditon` or `block_condition`, does nothing, so it is reported when the plugin is created, through `onWarn` or `console.warn` without one, naming the option it may have meant.
+
 ## Absent is not false
 
 A free key's answers leave out the hosting flag, the five proxy flags (`isIspproxy` among them) and the AS's `type`, and `isVpn` can be absent from an answer too. A field the answer leaves out is `undefined`, never `false`, and a condition on it never matches: the plugin warns once (`onMissingField`, `'throw'` to make it an error, `'ignore'` to say nothing).
