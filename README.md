@@ -99,6 +99,8 @@ vpndetection({ ipSelector: headerIpSelector('CF-Connecting-IP') })  // behind Cl
 vpndetection({ ipSelector: xffIpSelector({ depth: 1 }) })          // the address your nearest proxy saw
 ```
 
+The header `headerIpSelector` names is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
+
 The left-most `X-Forwarded-For` entry is whatever the visitor sent, so `xffIpSelector()` without a `depth` is only safe when an edge you control overwrites the header.
 
 ## When a lookup fails
