@@ -13,7 +13,7 @@ npm install vpndetection-better-auth
 
 Requires Node.js 22 or newer and Better Auth 1.7 or newer. TypeScript types are included.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io). A free key checks VPN, Tor and relays on its organization's quota. Hosting networks and the proxy flags are the Data plan's ([pricing](https://vpndetection.io/pricing)). Past the quota, each lookup raises `quota_exceeded` until the quota resets, and the plugin lets the sign-up through and logs it ([When a lookup fails](#when-a-lookup-fails)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io). A free key checks VPN, Tor and relays on its organization's quota. A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): hosting networks and the proxy flags among them. Past the quota, each lookup raises `quota_exceeded` until the quota resets, and the plugin lets the sign-up through and logs it ([When a lookup fails](#when-a-lookup-fails)).
 
 ```ts
 import { betterAuth } from 'better-auth';
@@ -53,10 +53,10 @@ A condition is written in the shape of a result, and only the members you name c
 ```ts
 blockCondition: { isVpn: true }                                       // any VPN
 blockCondition: [{ isVpn: true }, { isTor: true }, { isRelay: true }] // a list is OR
-blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one provider, on the Data plan
-blockCondition: { isHosting: true }                                   // a datacenter, on the Data plan
-blockCondition: { isIspproxy: true }                                  // an ISP proxy, on the Data plan
-blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold, on the Data plan
+blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one provider, on a plan that answers it
+blockCondition: { isHosting: true }                                   // a datacenter, on a plan that answers it
+blockCondition: { isIspproxy: true }                                  // an ISP proxy, on a plan that answers it
+blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold, on a plan that answers it
 ```
 
 Values match by equality, strings without regard to case, and an array means any of them. `{ gte, gt, lte, lt }` compares numbers. A member set to `false` or `null` is ignored, and a condition that constrains nothing is refused when the plugin is built, since it would refuse every sign-up.
