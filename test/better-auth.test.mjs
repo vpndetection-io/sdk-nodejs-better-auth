@@ -292,9 +292,12 @@ test('an IPv6 visitor is looked up at their own address, not the /64 Better Auth
     const { auth } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
     const res = await signUp(auth, { 'x-forwarded-for': '2001:1600:18:20a::192' });
     assert.equal(res.status, 403);
-    // Better Auth writes an IPv6 address out in full.
-    assert.deepEqual(asked, ['2001:1600:0018:020a:0000:0000:0000:0192']);
+    // Better Auth writes an IPv6 address out in full, and a base that sends every spelling as its RFC 5952
+    // text sends it shortened: the address is the visitor's own either way, never the /64's zero address.
+    assert.deepEqual(asked.map(textOf), [textOf('2001:1600:18:20a::192')]);
 });
+
+const textOf = (ip) => new URL(`http://[${ip}]/`).hostname.slice(1, -1);
 
 test('a selector of yours replaces Better Auth\'s address', async () => {
     const { client, asked } = stubClient();
