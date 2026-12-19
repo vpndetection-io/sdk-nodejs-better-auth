@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.3 - 2026-12-19
+
+### Fixes
+
+- Require vpndetection 6.2.1: a bound with no number is refused at build ([`5e665b1`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/5e665b1e47f759dbdbac23f105a77cdbce1e5ce1))
+
 ## 1.0.2 - 2026-12-10
 
 ### Features
