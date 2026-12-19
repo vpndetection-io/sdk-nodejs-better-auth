@@ -334,3 +334,48 @@ test('every lookup names this plugin first in its User-Agent, then the SDK', asy
     assert.equal(res.status, 403);
     assert.deepEqual(agents, [`vpndetection-better-auth/${VERSION} vpndetection-nodejs/${BASE_VERSION}`]);
 });
+
+// Built exactly as the README builds it: the key from the environment and a list of conditions, and
+// served a public visitor. Every other test passes a client or a stub, so none could see the plugin
+// send no key: with the key dropped from the client it builds, refuses and passes this file whole.
+test('builds as the README does, and the key reaches the API, set and unset', async () => {
+    const savedKey = process.env.VPNDETECTION_API_KEY;
+    const sent = [];
+    globalThis.fetch = async (input, init) => {
+        const request = new Request(input, init);
+        sent.push({
+            host: new URL(request.url).hostname, path: new URL(request.url).pathname,
+            auth: request.headers.get('authorization'), query: new URL(request.url).search,
+        });
+        return new Response(JSON.stringify({ ip: PUBLIC_IP, is_vpn: true }), {
+            status: 200, headers: { 'content-type': 'application/json' },
+        });
+    };
+    try {
+        for (const key of ['readme-key', undefined]) {
+            if (key === undefined) {
+                delete process.env.VPNDETECTION_API_KEY;
+            } else {
+                process.env.VPNDETECTION_API_KEY = key;
+            }
+            sent.length = 0;
+            const { auth, db } = makeAuth(vpndetection({
+                apiKey: process.env.VPNDETECTION_API_KEY,
+                blockCondition: [{ isVpn: true }, { isTor: true }],
+            }));
+            const res = await signUp(auth);
+            assert.equal(res.status, 403, `key ${key}`);
+            assert.equal(db.user.length, 0, `key ${key}`);
+            assert.deepEqual(sent, [{
+                host: 'api.vpndetection.io', path: `/${PUBLIC_IP}`,
+                auth: key === undefined ? null : `Bearer ${key}`, query: '',
+            }], `key ${key}`);
+        }
+    } finally {
+        if (savedKey === undefined) {
+            delete process.env.VPNDETECTION_API_KEY;
+        } else {
+            process.env.VPNDETECTION_API_KEY = savedKey;
+        }
+    }
+});
