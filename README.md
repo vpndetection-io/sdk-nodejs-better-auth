@@ -1,9 +1,9 @@
-# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/) VPNDetection Better Auth Plugin
+# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth) VPNDetection Better Auth Plugin
 
 [![npm](https://img.shields.io/npm/v/vpndetection-better-auth.svg)](https://www.npmjs.com/package/vpndetection-better-auth)
 [![license](https://img.shields.io/npm/l/vpndetection-better-auth.svg)](LICENSE)
 
-The official [Better Auth](https://www.better-auth.com) plugin for the [VPNDetection](https://vpndetection.io) API: it checks the address behind each sign-up for VPN, Tor, proxy and hosting use, and refuses the ones you choose with a 403.
+The official [Better Auth](https://www.better-auth.com) plugin for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth) API: it checks the address behind each sign-up for VPN, Tor, proxy and hosting use, and refuses the ones you choose with a 403.
 
 ## Getting Started
 
@@ -13,7 +13,7 @@ npm install vpndetection-better-auth
 
 Requires Node.js 22 or newer and Better Auth 1.7 or newer. TypeScript types are included.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io). A free key checks VPN, Tor and relays on its organization's quota. A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): hosting networks and the proxy flags among them. Past the quota, each lookup raises `quota_exceeded` until the quota resets, and the plugin lets the sign-up through and logs it ([When a lookup fails](#when-a-lookup-fails)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth). A free key checks VPN, Tor and relays on its organization's quota. A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth)): hosting networks and the proxy flags among them. Past the quota, each lookup raises `quota_exceeded` until the quota resets, and the plugin lets the sign-up through and logs it ([When a lookup fails](#when-a-lookup-fails)).
 
 ```ts
 import { betterAuth } from 'better-auth';
@@ -123,7 +123,7 @@ There are official VPNDetection client libraries available for many languages in
 
 VPN Detection API: Accurate anonymity detection identifying VPNs, residential proxies, hosting servers, Tor nodes, CDNs, relays and more.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth)
 
 ## License
 
