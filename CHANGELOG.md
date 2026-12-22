@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.4 - 2026-12-22
+
+### Fixes
+
+- Require vpndetection 6.2.2: non-public client addresses warn once ([`72e9371`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/72e93715af6e57b5d6f468eafb6a3f9163f9efdd))
+
 ## 1.0.3 - 2026-12-19
 
 ### Fixes
