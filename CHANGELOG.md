@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.5 - 2026-12-23
+
+### Fixes
+
+- Require vpndetection 6.2.3: its requests work under Deno ([`02f01e5`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/02f01e51e017466ea884793178bc98f606ce02f0))
+
 ## 1.0.4 - 2026-12-22
 
 ### Fixes
