@@ -350,7 +350,7 @@ test('builds as the README does, and the key reaches the API, set and unset', as
             host: new URL(request.url).hostname, path: new URL(request.url).pathname,
             auth: request.headers.get('authorization'), query: new URL(request.url).search,
         });
-        return new Response(JSON.stringify({ ip: PUBLIC_IP, is_vpn: true }), {
+        return new Response(JSON.stringify({ ip: PUBLIC_IP, is_tor: true }), {
             status: 200, headers: { 'content-type': 'application/json' },
         });
     };
@@ -364,7 +364,7 @@ test('builds as the README does, and the key reaches the API, set and unset', as
             sent.length = 0;
             const { auth, db } = makeAuth(vpndetection({
                 apiKey: process.env.VPNDETECTION_API_KEY,
-                blockCondition: [{ isVpn: true }, { isTor: true }],
+                blockCondition: { isTor: true },
             }));
             const res = await signUp(auth);
             assert.equal(res.status, 403, `key ${key}`);
