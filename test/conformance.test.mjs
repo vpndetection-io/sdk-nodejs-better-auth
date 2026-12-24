@@ -59,11 +59,11 @@ function signUps(options) {
         })],
     });
     let n = 0;
-    const signUp = async () => {
+    const signUp = async (headers = {}) => {
         n += 1;
         const res = await auth.handler(new Request(`${BASE_URL}/api/auth/sign-up/email`, {
             method: 'POST',
-            headers: { 'content-type': 'application/json', origin: BASE_URL },
+            headers: { 'content-type': 'application/json', origin: BASE_URL, ...headers },
             body: JSON.stringify({ email: `c${n}@example.com`, password: 'correct-horse-battery', name: 'C' }),
         }));
         return res.status;
@@ -180,3 +180,95 @@ test('the corpus is the one emitted for this repo', () => {
     assert.ok(data.middleware.conditions.length > 0, 'no middleware corpus - run emit.mjs');
     assert.ok(data.isBogon.length > 0, 'no bogon corpus - run emit.mjs');
 });
+
+// A lookup that fails lets the sign-up through, so a refused key or an outage is said, once a minute, and never
+// with a word of the answer or of the request.
+const FAILED = data.middleware.failedLookups;
+const VISITOR = '146.70.116.130';
+
+for (const c of FAILED.cases) {
+    test(`corpus: a failed lookup, ${c.name}`, async () => {
+        for (const failClosed of [false, true]) {
+            const said = { warn: [], error: [] };
+            const { signUp, lookups } = signUps({
+                client: clientAnswering(c.body, c.status, c.headers),
+                ipSelector: () => VISITOR,
+                blockCondition: toIdiom(FAILED.condition),
+                failClosed: failClosed,
+                onWarn: (m) => said.warn.push(m),
+                onError: (m) => said.error.push(m),
+            });
+            const passes = failClosed ? FAILED.expect.failClosed.passes : FAILED.expect.failOpen.passes;
+            for (let i = 0; i < 3; i++) {
+                assert.equal(await signUp({ 'user-agent': 'visitor-marker' }), passes ? 200 : 403, FAILED.why);
+            }
+            for (const lookup of lookups) {
+                assert.equal(lookup.result !== undefined, FAILED.expect.failOpen.attached, FAILED.why);
+                assert.equal(lookup.error.kind, c.log?.names ?? 'bad_request', FAILED.why);
+            }
+            const found = [...said.warn, ...said.error];
+            if (c.log === null) {
+                assert.deepEqual(found, [], FAILED.why);
+                continue;
+            }
+            assert.equal(said[c.log.level].length, 1, `${FAILED.why} ${found.join(' | ')}`);
+            assert.equal(found.length, 1, found.join(' | '));
+            assert.ok(found[0].includes(c.log.names), found[0]);
+            assert.ok(found[0].includes(failClosed ? 'refused' : 'let through'), found[0]);
+            for (const text of [c.body.error, c.body.rc, VISITOR, 'visitor-marker']) {
+                assert.ok(text === undefined || !found[0].includes(text), `${found[0]} holds ${text}`);
+            }
+        }
+    });
+}
+
+test('corpus: no API key is warned of once, when the plugin is created', () => {
+    const { keys, warnings, names, why } = data.middleware.noKey;
+    for (const key of keys) {
+        const warned = [];
+        vpndetection({ apiKey: key, onWarn: (m) => warned.push(m) });
+        assert.equal(warned.length, warnings, `${why} (${JSON.stringify(key)})`);
+        assert.ok(warned[0].includes(names), warned[0]);
+    }
+    const warned = [];
+    vpndetection({ client: new VPNDetection(), onWarn: (m) => warned.push(m) });
+    assert.deepEqual(warned, [], why);
+});
+
+const LONG = data.middleware.longAgent;
+
+for (const agent of LONG.agents) {
+    test(`corpus: a long agent repeating ${JSON.stringify(agent.repeat)} is cut`, async () => {
+        const full = agent.prefix + agent.repeat.repeat(agent.times);
+        // A request carries bytes, and a header reads one character a byte, as a Node server hands it over.
+        const header = Buffer.from(full, 'utf8').toString('latin1');
+        const body = data.lookup.find((c) => c.name === 'free-key-full-answer').body;
+        const sent = [];
+        const client = new VPNDetection({
+            cache: false,
+            retries: 0,
+            fetch: async (input) => {
+                sent.push(new URL(typeof input === 'string' ? input : input.url).searchParams.get('user_agent'));
+                return new Response(JSON.stringify({ ...body, ip: LONG.ip, is_vpn: true }), {
+                    status: 200, headers: { 'content-type': 'application/json' },
+                });
+            },
+        });
+        const { signUp } = signUps({
+            client: client, ipSelector: () => LONG.ip, blockCondition: toIdiom(LONG.condition), allowBots: true,
+            onWarn: () => {},
+        });
+
+        assert.equal(await signUp({ 'user-agent': header }), LONG.expect.blocked ? 403 : 200, LONG.why);
+        assert.equal(sent.length, LONG.expect.requests, LONG.why);
+        const bytes = Buffer.byteLength(sent[0]);
+        // Where the header is the corpus's own text, the corpus's count; where it carries its bytes, no more
+        // than the same bound.
+        if (header === full) {
+            assert.equal(bytes, agent.sentBytes, LONG.why);
+        } else {
+            assert.ok(bytes <= 1024 && bytes > 1020, `${bytes} bytes sent`);
+        }
+        assert.ok(header.startsWith(sent[0]), LONG.why);
+    });
+}

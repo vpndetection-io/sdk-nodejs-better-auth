@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { afterEach, test } from 'node:test';
 
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { VPNDetection } from 'vpndetection';
 
@@ -237,6 +238,28 @@ test('no API key is warned of once when the plugin is built, and never for a cli
         const warned = [];
         vpndetection({ ...options, onWarn: (message) => warned.push(message) });
         assert.deepEqual(warned, []);
+    }
+});
+
+// The README teaches this for a rule a condition can't say, such as sparing relays.
+test('an APIError thrown from onLookup refuses the sign-up with its own code and leaves no user row', async () => {
+    const refuseServers = ({ result }) => {
+        if (result?.isHosting && !result.isRelay) {
+            throw new APIError('FORBIDDEN', { code: 'SIGN_UP_FROM_SERVER', message: 'Not from a server.' });
+        }
+    };
+    for (const [body, status, users] of [
+        [{ is_vpn: false, is_hosting: true, is_relay: true }, 200, 1],
+        [{ is_vpn: false, is_hosting: true, is_relay: false }, 403, 0],
+    ]) {
+        const { client } = stubClient(body);
+        const { auth, db } = makeAuth(vpndetection({ client: client, onLookup: refuseServers }));
+        const res = await signUp(auth);
+        assert.equal(res.status, status, JSON.stringify(res.body));
+        assert.equal(db.user.length, users);
+        if (status === 403) {
+            assert.equal(res.body.code, 'SIGN_UP_FROM_SERVER');
+        }
     }
 });
 
