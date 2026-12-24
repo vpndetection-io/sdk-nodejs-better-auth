@@ -193,18 +193,36 @@ test('every option it reads, paths, message and onLookup included, warns nothing
     assert.deepEqual(warned, []);
 });
 
-test('a failed lookup lets the sign-up through and is logged as a warning', async () => {
+test('a failed lookup lets the sign-up through and is logged as a warning, once however many fail', async () => {
     const { client } = stubClient(undefined, () => {
         throw new TypeError('fetch failed');
     });
     const { auth, db, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
-    const res = await signUp(auth);
-    assert.equal(res.status, 200);
-    assert.equal(db.user.length, 1);
-    const line = logs.find((l) => l.message.includes('vpndetection: lookup of'));
-    assert.ok(line, JSON.stringify(logs));
-    assert.equal(line.level, 'warn');
-    assert.match(line.message, /let through/);
+    for (let i = 0; i < 3; i++) {
+        assert.equal((await signUp(auth)).status, 200);
+    }
+    assert.equal(db.user.length, 3);
+    const lines = logs.filter((l) => l.message.includes('raised network'));
+    assert.equal(lines.length, 1, JSON.stringify(logs));
+    assert.equal(lines[0].level, 'warn');
+    assert.match(lines[0].message, /let through/);
+});
+
+// A visitor writes the header an address can come from, so no line repeats it, nor an error's message, which
+// quotes it.
+test('a failed lookup\'s log holds no text a visitor wrote: no zone, no odd text, no error message', async () => {
+    const { client } = stubClient(undefined, () => new Response(JSON.stringify({ error: 'forged-answer' }), {
+        status: 503, headers: { 'content-type': 'application/json' },
+    }));
+    const { auth, logs } = makeAuth(vpndetection({
+        client: client, blockCondition: { isVpn: true }, ipSelector: headerIpSelector('x-client-ip'),
+    }));
+    for (const ip of ['2606:4700:4700::1111%forged-zone', 'forged-text', PUBLIC_IP]) {
+        assert.equal((await signUp(auth, { 'x-client-ip': ip })).status, 200);
+    }
+    const text = logs.map((l) => l.message).join('\n');
+    assert.ok(!/forged|2606:4700|45\.83/.test(text), text);
+    assert.match(text, /server_error/);
 });
 
 // Built with no key and no client, every lookup is on the server's own small quota, so it is said.

@@ -46,10 +46,11 @@ export interface Options extends MiddlewareOptions<AuthRequest> {
  *
  * Without a `blockCondition` it refuses nobody, and only hands each answer to `onLookup`.
  *
- * A lookup that fails (network, a timeout, a spent quota, an outage of ours) lets the request through and is
- * logged through Better Auth's logger, unless you set `failClosed`. A key past its organization's quota is
- * one: the client raises `quota_exceeded`, no condition is evaluated, and it is logged at error level at most
- * once a minute, however many sign-ups it fails.
+ * A lookup that fails (network, a timeout, a refused key, a spent quota, an outage of ours) lets the request
+ * through unless you set `failClosed`. It is logged through Better Auth's logger, naming the kind of failure and
+ * never the address, at most once a minute however many sign-ups it fails: a refused key and a spent quota at
+ * error level, the others as warnings. A request the API can't read as a lookup (`bad_request`) is not logged,
+ * since a visitor can cause one.
  */
 export function vpndetection(options: Options = {}): BetterAuthPlugin {
     warnUnknownOptions(options, Object.keys(ADAPTER_OPTIONS));
@@ -104,12 +105,6 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
                         warn('vpndetection: X-Forwarded-For holds more than one address and Better Auth trusts no '
                             + 'proxy, so each sign-up is checked at its right-most entry, the address your nearest '
                             + 'proxy saw. Behind more than one proxy, list them in advanced.ipAddress.trustedProxies.');
-                    }
-                    // A spent quota and a capped answer are logged by the core, at error level once a minute;
-                    // any other failure here, on each request.
-                    if (lookup.error !== undefined && lookup.error.kind !== 'quota_exceeded') {
-                        warn(`vpndetection: lookup of ${lookup.ip ?? 'no address'} for ${request.path} failed, `
-                            + `${lookup.blocked ? 'refused (failClosed)' : 'let through'}: ${lookup.error.message}`);
                     }
                     await options.onLookup?.(lookup, request);
                     if (lookup.blocked) {
