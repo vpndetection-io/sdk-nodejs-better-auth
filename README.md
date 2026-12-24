@@ -84,8 +84,8 @@ import { vpndetection, type Lookup } from 'vpndetection-better-auth';
 const seen = new WeakMap<Headers, string>();
 
 function origin({ result }: Lookup) {
-    if (!result) {
-        return 'unchecked'; // no answer: judge this one later
+    if (!result || result.isBogon) {
+        return 'unchecked'; // no answer, or a private address: judge this one later
     }
     return !result.isRelay && result.isVpn ? 'vpn' : 'open';
 }
@@ -164,7 +164,7 @@ onLookup: ({ result }) => {
 
 ## When no answer comes
 
-A timeout, a refused key or a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth#past-your-quota) lets the sign-up through, and Better Auth's logger gets a line naming which, at most once a minute: an error for a refused key or a used-up quota, a warning for the rest. The line holds no address. With no `apiKey` and no `client`, the plugin warns when it is built. `failClosed: true` turns that round and answers the same `403`. It then refuses the accounts your own server creates without headers too, since those have no address.
+A timeout, a refused key or a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth#past-your-quota) lets the sign-up through, and Better Auth's logger gets a line naming which, at most once a minute: an error for a refused key or a used-up quota, a warning for a timeout, a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one. The line holds no address. With no `apiKey` and no `client`, the plugin warns when it is built. `failClosed: true` turns that round and answers the same `403`. It then refuses the accounts your own server creates without headers too, since those have no address.
 
 ## Everything you can set
 
@@ -174,7 +174,7 @@ A timeout, a refused key or a [used-up quota](https://docs.vpndetection.io/api/r
 | `paths` | `['/sign-up/email']` | the endpoints to check, where a final `*` stands for the rest of a path |
 | `message` | `Access from this network is not allowed.` | your own words for a refusal |
 | `onLookup` | nothing is recorded | a function that gets each answer and its request, before the refusal |
-| `ipSelector` | the address Better Auth finds | `headerIpSelector('CF-Connecting-IP')` or `xffIpSelector({ depth: 1 })` from this package, for the plugin alone. The first trusts its header whoever sent it, so only use it where Cloudflare is the one way in |
+| `ipSelector` | the address Better Auth finds | `headerIpSelector('CF-Connecting-IP')` or `xffIpSelector({ depth: 1 })` from this package, for the plugin alone. The first trusts its header whoever sent it, so only use it where Cloudflare is the one way in. Without a `depth`, `xffIpSelector` reads the left-most entry, which the visitor can write |
 | `skip` | every request on `paths` is checked | a function that answers `true` for the ones to pass over, such as your staff's |
 | `failClosed` | no answer lets people in | `true` |
 | `timeoutMs` | 2.5 seconds | the longest a sign-up may be held up |
