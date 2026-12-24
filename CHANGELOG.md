@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.6 - 2026-12-24
+
+### Features
+
+- Require vpndetection 6.3.0: long User-Agents are cut, and Node resolution finds the types ([`2eda275`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/2eda275d58f7d1fce8e3043ca2ce845c3f696867))
+
+### Fixes
+
+- Say when the plugin is built with no API key ([`79ff1e3`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/79ff1e3841b9bcf4f4342a7a380573b5e396d15a))
+- Leave a visitor's text out of the log of a failed lookup ([`096944c`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/096944c2f546762ab0848264cfb385be08efc1bd))
+- Keep an onWarn that throws from stopping the app or a sign-up ([`c81dabf`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/c81dabf369431233b391c4d4367b5fc6af73442f))
+
 ## 1.0.5 - 2026-12-23
 
 ### Fixes
