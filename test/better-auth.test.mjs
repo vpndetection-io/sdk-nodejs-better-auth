@@ -154,7 +154,7 @@ test('a blockCondition that constrains nothing is refused when the plugin is bui
 // Better Auth's logger is not up when the plugin is built: `onWarn` takes the warning, else `console.warn`.
 test('a key the plugin does not read warns once when it is built, naming the options', () => {
     const warned = [];
-    vpndetection({ blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
+    vpndetection({ apiKey: 'key', blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
     assert.deepEqual(warned, [
         'vpndetection: unknown option "blockConditon", which does nothing. The options are allowBots, '
         + 'apiKey, baseUrl, blockCondition, cache, client, failClosed, ipSelector, message, onError, '
@@ -164,7 +164,7 @@ test('a key the plugin does not read warns once when it is built, naming the opt
 
 test('without an onWarn the warning goes to console.warn', (t) => {
     const warn = t.mock.method(console, 'warn', () => {});
-    vpndetection({ blockConditon: { isVpn: true } });
+    vpndetection({ apiKey: 'key', blockConditon: { isVpn: true } });
     assert.equal(warn.mock.callCount(), 1);
     assert.match(warn.mock.calls[0].arguments[0], /^vpndetection: unknown option "blockConditon"/);
 });
@@ -205,6 +205,21 @@ test('a failed lookup lets the sign-up through and is logged as a warning', asyn
     assert.ok(line, JSON.stringify(logs));
     assert.equal(line.level, 'warn');
     assert.match(line.message, /let through/);
+});
+
+// Built with no key and no client, every lookup is on the server's own small quota, so it is said.
+test('no API key is warned of once when the plugin is built, and never for a client of yours', () => {
+    for (const apiKey of [undefined, '', '  ']) {
+        const warned = [];
+        vpndetection({ apiKey: apiKey, onWarn: (message) => warned.push(message) });
+        assert.equal(warned.length, 1, `${JSON.stringify(apiKey)}: ${warned.join('; ')}`);
+        assert.match(warned[0], /no API key is set/);
+    }
+    for (const options of [{ apiKey: 'key' }, { client: stubClient().client }]) {
+        const warned = [];
+        vpndetection({ ...options, onWarn: (message) => warned.push(message) });
+        assert.deepEqual(warned, []);
+    }
 });
 
 test('failClosed refuses the sign-up when the lookup fails', async () => {

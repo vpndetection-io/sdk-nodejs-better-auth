@@ -67,6 +67,11 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
         defaultIpSelector,
         selectors.userAgentSelector,
     );
+    // The core is handed a client either way, so it can't tell that no key came with it.
+    if (!options.client && (options.apiKey ?? '').trim() === '') {
+        warn('[vpndetection] no API key is set, so a block condition may never match. Set apiKey to your key from '
+            + 'https://app.vpndetection.io, or pass a client of your own.');
+    }
     const matches = pathMatcher(options.paths ?? DEFAULT_PATHS);
     const message = options.message ?? 'Access from this network is not allowed.';
     let warnedChain = false;
