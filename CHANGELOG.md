@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.7 - 2026-12-25
+
+### Features
+
+- Require vpndetection 6.4.0: an empty condition entry is refused, text that is no address is never looked up, and a withheld crawler agent is said ([`14df35c`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/14df35cbe46bafc999e9b6539ec3432ad0d9cd56))
+
 ## 1.0.6 - 2026-12-24
 
 ### Features
