@@ -151,6 +151,22 @@ test('a blockCondition that constrains nothing is refused when the plugin is bui
     assert.throws(() => vpndetection({ blockCondition: { isVpn: false } }), /constrains nothing/);
 });
 
+// Such an entry passed any answer, so a rule put together from optional settings refused every sign-up.
+test('a condition list with an entry that names nothing is refused when the plugin is built', () => {
+    for (const blockCondition of [[{ isVpn: true }, { isTor: false }], [{ isVpn: true }, {}]]) {
+        assert.throws(() => vpndetection({ apiKey: 'k', blockCondition: blockCondition }),
+            /blockCondition\[1\] constrains nothing/);
+    }
+});
+
+test('an onWarn that throws does not stop the app on a misspelled option', (t) => {
+    t.mock.method(console, 'error', () => {});
+    const onWarn = () => {
+        throw new TypeError('this is undefined');
+    };
+    vpndetection({ apiKey: 'key', blockConditon: { isVpn: true }, onWarn: onWarn });
+});
+
 // A key it does not read did nothing: a misspelled `blockCondition` blocked nobody without a word.
 // Better Auth's logger is not up when the plugin is built: `onWarn` takes the warning, else `console.warn`.
 test('a key the plugin does not read warns once when it is built, naming the options', () => {
