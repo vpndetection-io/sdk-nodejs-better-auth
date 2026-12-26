@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.8 - 2026-12-26
+
+### Fixes
+
+- Require vpndetection 6.4.1: recognize 8 more crawlers, and refuse an unreadable userAgents key or null database metadata ([`f1932f9`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/f1932f9ee725f7ff3927231575ff7a441e214996))
+
 ## 1.0.7 - 2026-12-25
 
 ### Features
