@@ -164,7 +164,7 @@ onLookup: ({ result }) => {
 
 ## When no answer comes
 
-A timeout, a refused key or a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth#past-your-quota) lets the sign-up through, and Better Auth's logger gets a line naming which, at most once a minute: an error for a refused key or a used-up quota, a warning for a timeout, a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one. The line holds no address. With no `apiKey` and no `client`, the plugin warns when it is built. `failClosed: true` turns that round and answers the same `403`. It then refuses the accounts your own server creates without headers too, since those have no address.
+A timeout, a refused key or a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth#past-your-quota) lets the sign-up through, and Better Auth's logger gets a line naming which, at most once a minute: an error for a refused key or a used-up quota, a warning for a timeout, a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one, except a 404: your `baseUrl` is wrong then, and it's logged as an error. The line holds no address. With no `apiKey` and no `client`, the plugin warns when it is built. `failClosed: true` turns that round and answers the same `403`. It then refuses the accounts your own server creates without headers too, since those have no address.
 
 ## Everything you can set
 

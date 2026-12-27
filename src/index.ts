@@ -50,7 +50,8 @@ export interface Options extends MiddlewareOptions<AuthRequest> {
  * through unless you set `failClosed`. It is logged through Better Auth's logger, naming the kind of failure and
  * never the address, at most once a minute however many sign-ups it fails: a refused key and a spent quota at
  * error level, the others as warnings. A request the API can't read as a lookup (`bad_request`) is not logged,
- * since a visitor can cause one.
+ * since a visitor can cause one, unless it was answered with a 404, which a wrong
+ * `baseUrl` gets and which is logged as an error.
  */
 export function vpndetection(options: Options = {}): BetterAuthPlugin {
     warnUnknownOptions(options, Object.keys(ADAPTER_OPTIONS));
