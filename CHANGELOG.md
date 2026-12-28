@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.10 - 2026-12-28
+
+### Features
+
+- Require vpndetection 6.5.0: a proxy says how it matched, a rejecting onWarn or onError no longer ends the process, and allowBots knows five more crawlers ([`45aeb1b`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/45aeb1b3582912d536426d225b12a1de1451b273))
+
+### Fixes
+
+- An onWarn whose promise rejects no longer ends the process ([`ff8e670`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/ff8e670d59fa4e749b9bb3037bde443d34d24ad7))
+- Check a forwarded address that carries its port instead of passing it ([`635cfa0`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/635cfa0ca66589a2ebb91585564ffb76e1d54eaf))
+- Check a forwarded address with a port wherever it stands in the chain ([`2b89691`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/2b89691c3fd46d109ee807194312a765380cc3a7))
+
 ## 1.0.9 - 2026-12-27
 
 ### Fixes
