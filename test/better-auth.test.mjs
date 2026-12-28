@@ -398,6 +398,31 @@ test('a right-most entry carrying its port is checked at its address, and one ho
     assert.ok(logs.some((l) => l.message.includes('could not resolve a client address')), JSON.stringify(logs));
 });
 
+test('a port is left off a lone entry and behind trusted proxies too', async () => {
+    const { client, asked } = stubClient();
+    const lone = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    const trusted = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }), {
+        ipAddress: { trustedProxies: [`${PROXY_IP}/32`] },
+    });
+    assert.equal((await signUp(lone.auth, { 'x-forwarded-for': `${PUBLIC_IP}:51234` })).status, 403);
+    for (const chain of [`${PUBLIC_IP}:51234, ${PROXY_IP}`, `1.1.1.1, ${PUBLIC_IP}, ${PROXY_IP}:443`]) {
+        assert.equal((await signUp(trusted.auth, { 'x-forwarded-for': chain })).status, 403, chain);
+    }
+    assert.deepEqual(asked, [PUBLIC_IP, PUBLIC_IP, PUBLIC_IP]);
+    assert.equal(lone.logs.some((l) => l.message.includes('more than one address')), false, JSON.stringify(lone.logs));
+});
+
+// A second header is one the visitor may have written themselves.
+test('a chain whose right-most entry holds no address is not passed over for another header', async () => {
+    const { client, asked } = stubClient();
+    const { auth } = makeAuth(vpndetection({ client: client, failClosed: true, blockCondition: { isVpn: true } }), {
+        ipAddress: { ipAddressHeaders: ['x-forwarded-for', 'x-client-ip'] },
+    });
+    const res = await signUp(auth, { 'x-forwarded-for': '1.1.1.1, unknown', 'x-client-ip': '1.1.1.1, 8.8.8.8' });
+    assert.equal(res.status, 403);
+    assert.deepEqual(asked, []);
+});
+
 test('an IPv6 visitor is looked up at their own address, not the /64 Better Auth keys its rate limiter on', async () => {
     const { client, asked } = stubClient();
     const { auth } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));

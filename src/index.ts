@@ -137,8 +137,7 @@ const ADAPTER_OPTIONS: Record<Exclude<keyof Options, keyof MiddlewareOptions<Aut
 
 const view = (request: AuthRequest) => ({
     header: (name: string) => header(request, name),
-    frameworkIp: () => getIP(request.request ?? request.headers ?? new Headers(), fullLength(request.options))
-        ?? nearestHop(request),
+    frameworkIp: () => getIP(withoutPorts(request), fullLength(request.options)) ?? nearestHop(request),
 });
 
 function header(request: AuthRequest, name: string): string | undefined {
@@ -156,7 +155,7 @@ function fullLength(options: AuthRequest['options']): AuthRequest['options'] {
  * The right-most entry of a forwarded chain Better Auth resolves nothing from: with no `trustedProxies` it takes a
  * header only when it holds one entry, so a visitor who sends an `X-Forwarded-For` of their own, which a proxy
  * then appends to, would otherwise go unchecked. The right-most entry is the address the nearest proxy saw, read
- * without the port some proxies add to it. An entry that holds no address resolves nothing.
+ * without the port some proxies add to it. One that holds no address resolves nothing, whatever another header says.
  */
 function nearestHop(request: AuthRequest): string | undefined {
     const settings = request.options.advanced?.ipAddress;
@@ -166,14 +165,28 @@ function nearestHop(request: AuthRequest): string | undefined {
     for (const name of settings?.ipAddressHeaders ?? ['x-forwarded-for']) {
         const chain = (header(request, name) ?? '').split(',').map((e) => e.trim()).filter((e) => e !== '');
         if (chain.length > 1) {
-            const entry = chain[chain.length - 1]!;
-            const hop = WITH_PORT.exec(entry)?.slice(1).find((address) => address !== undefined) ?? entry;
-            if (isIP(hop) !== 0) {
-                return hop;
-            }
+            const hop = withoutPort(chain[chain.length - 1]!);
+            return isIP(hop) !== 0 ? hop : undefined;
         }
     }
     return undefined;
+}
+
+// The request's headers with no port or brackets on a forwarded address: Better Auth reads no entry that has one,
+// so a lone one, or one behind trusted proxies, resolved nothing.
+function withoutPorts(request: AuthRequest): Headers {
+    const headers = new Headers(request.request?.headers ?? request.headers);
+    for (const name of request.options.advanced?.ipAddress?.ipAddressHeaders ?? ['x-forwarded-for']) {
+        const chain = headers.get(name);
+        if (chain !== null) {
+            headers.set(name, chain.split(',').map((entry) => withoutPort(entry.trim())).join(', '));
+        }
+    }
+    return headers;
+}
+
+function withoutPort(entry: string): string {
+    return WITH_PORT.exec(entry)?.slice(1).find((address) => address !== undefined) ?? entry;
 }
 
 // `192.0.2.1:443`, `[2001:db8::1]:443` or `[2001:db8::1]`: a bare IPv6 address has colons of its own.
