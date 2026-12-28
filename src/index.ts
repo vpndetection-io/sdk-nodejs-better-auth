@@ -55,7 +55,6 @@ export interface Options extends MiddlewareOptions<AuthRequest> {
  * `baseUrl` gets and which is logged as an error.
  */
 export function vpndetection(options: Options = {}): BetterAuthPlugin {
-    warnUnknownOptions(options, Object.keys(ADAPTER_OPTIONS));
     let logger: { warn: (message: string) => void; error: (message: string) => void } | undefined;
     const sink = options.onWarn ?? ((message: string) => (logger?.warn ?? console.warn)(message));
     // A sink that throws, such as a logger's method handed over without its logger, must stop neither the build nor
@@ -68,6 +67,7 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
             failed(err);
         }
     };
+    warnUnknownOptions({ ...options, onWarn: warn }, Object.keys(ADAPTER_OPTIONS));
     const error = options.onError ?? ((message: string) => (logger?.error ?? console.error)(message));
     const client = options.client ?? new VPNDetection({
         apiKey: options.apiKey,
