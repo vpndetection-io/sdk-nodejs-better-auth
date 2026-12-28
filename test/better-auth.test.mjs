@@ -384,6 +384,20 @@ test('an X-Forwarded-For the visitor sent is no way past the check: a chain is c
     assert.equal(chainWarnings.length, 1, JSON.stringify(logs));
 });
 
+// Through 1.0.9 such an entry was looked up as it stood, which is no address, so the sign-up passed unchecked.
+test('a right-most entry carrying its port is checked at its address, and one holding none is warned of', async () => {
+    const { client, asked } = stubClient();
+    const { auth, logs } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));
+    for (const hop of [`${PUBLIC_IP}:51234`, '[2606:4700:4700::1111]:443', '[2606:4700:4700::1001]']) {
+        assert.equal((await signUp(auth, { 'x-forwarded-for': `1.1.1.1, ${hop}` })).status, 403, hop);
+    }
+    assert.deepEqual(asked, [PUBLIC_IP, '2606:4700:4700::1111', '2606:4700:4700::1001']);
+
+    assert.equal((await signUp(auth, { 'x-forwarded-for': '1.1.1.1, unknown' })).status, 200);
+    assert.equal(asked.length, 3);
+    assert.ok(logs.some((l) => l.message.includes('could not resolve a client address')), JSON.stringify(logs));
+});
+
 test('an IPv6 visitor is looked up at their own address, not the /64 Better Auth keys its rate limiter on', async () => {
     const { client, asked } = stubClient();
     const { auth } = makeAuth(vpndetection({ client: client, blockCondition: { isVpn: true } }));

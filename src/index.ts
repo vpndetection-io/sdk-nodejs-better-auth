@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { isIP } from 'node:net';
 
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getIP } from 'better-auth/api';
@@ -154,7 +155,8 @@ function fullLength(options: AuthRequest['options']): AuthRequest['options'] {
 /**
  * The right-most entry of a forwarded chain Better Auth resolves nothing from: with no `trustedProxies` it takes a
  * header only when it holds one entry, so a visitor who sends an `X-Forwarded-For` of their own, which a proxy
- * then appends to, would otherwise go unchecked. The right-most entry is the address the nearest proxy saw.
+ * then appends to, would otherwise go unchecked. The right-most entry is the address the nearest proxy saw, read
+ * without the port some proxies add to it. An entry that holds no address resolves nothing.
  */
 function nearestHop(request: AuthRequest): string | undefined {
     const settings = request.options.advanced?.ipAddress;
@@ -164,11 +166,18 @@ function nearestHop(request: AuthRequest): string | undefined {
     for (const name of settings?.ipAddressHeaders ?? ['x-forwarded-for']) {
         const chain = (header(request, name) ?? '').split(',').map((e) => e.trim()).filter((e) => e !== '');
         if (chain.length > 1) {
-            return chain[chain.length - 1];
+            const entry = chain[chain.length - 1]!;
+            const hop = WITH_PORT.exec(entry)?.slice(1).find((address) => address !== undefined) ?? entry;
+            if (isIP(hop) !== 0) {
+                return hop;
+            }
         }
     }
     return undefined;
 }
+
+// `192.0.2.1:443`, `[2001:db8::1]:443` or `[2001:db8::1]`: a bare IPv6 address has colons of its own.
+const WITH_PORT = /^(?:\[([^\]]+)\](?::\d+)?|([\d.]+):\d+)$/;
 
 const selectors = bindSelectors<AuthRequest>(view);
 
