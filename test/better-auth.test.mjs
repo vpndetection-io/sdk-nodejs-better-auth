@@ -279,6 +279,20 @@ test('an APIError thrown from onLookup refuses the sign-up with its own code and
     }
 });
 
+test('an onWarn whose promise rejects ends nothing, at the build or at a sign-up', async (t) => {
+    const printed = t.mock.method(console, 'error', () => {});
+    const broken = async () => {
+        throw new TypeError('the log store is down');
+    };
+    vpndetection({ apiKey: 'key', blockConditon: { isVpn: true }, onWarn: broken });
+    const { auth, db } = makeAuth(vpndetection({ onWarn: broken, blockCondition: { isVpn: true } }));
+    assert.equal((await signUp(auth, { 'x-forwarded-for': '10.0.0.1' })).status, 200);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(db.user.length, 1);
+    // The unread key, the missing API key and the private address.
+    assert.equal(printed.mock.callCount(), 3);
+});
+
 test('an onWarn that throws stops neither the build without a key nor a sign-up', async (t) => {
     const printed = t.mock.method(console, 'error', () => {});
     const broken = () => {

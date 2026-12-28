@@ -58,12 +58,13 @@ export function vpndetection(options: Options = {}): BetterAuthPlugin {
     let logger: { warn: (message: string) => void; error: (message: string) => void } | undefined;
     const sink = options.onWarn ?? ((message: string) => (logger?.warn ?? console.warn)(message));
     // A sink that throws, such as a logger's method handed over without its logger, must stop neither the build nor
-    // a sign-up.
+    // a sign-up. An `async` one fails by rejecting, and a rejection nobody handles ends a Node.js process.
     const warn = (message: string) => {
+        const failed = (err: unknown) => console.error(message, err);
         try {
-            sink(message);
+            Promise.resolve(sink(message)).catch(failed);
         } catch (err) {
-            console.error(message, err);
+            failed(err);
         }
     };
     const error = options.onError ?? ((message: string) => (logger?.error ?? console.error)(message));
