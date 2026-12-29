@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.0.11 - 2026-12-29
+
+### Fixes
+
+- Require vpndetection 6.5.1: an address written with its port is checked, an async skip is obeyed, a base URL with an @ past its host is refused, and allowBots knows three more crawlers ([`6363f84`](https://github.com/vpndetection-io/sdk-nodejs-better-auth/commit/6363f8470a4e2dec9621a695e4528e7e984a992b))
+
 ## 1.0.10 - 2026-12-28
 
 ### Features
