@@ -69,7 +69,7 @@ betterAuth({
 });
 ```
 
-These are Better Auth's own settings, so its rate limiter follows them as well. If you leave them out, a header that holds a single entry is believed, and in a longer one the plugin takes the last entry, which your nearest proxy added, and mentions it once in the log. A seller on IPv6 is looked up by the full address, although Better Auth itself only stores the network it belongs to.
+These are Better Auth's own settings, so its rate limiter follows them as well. Name only headers your proxy writes in `ipAddressHeaders`: Better Auth can believe a later one over the chain in an earlier one, so a visitor who fills it in picks the address that is checked. If you leave them out, a header that holds a single entry is believed, and in a longer one the plugin takes the last entry, which your nearest proxy added, and mentions it once in the log. A seller on IPv6 is looked up by the full address, although Better Auth itself only stores the network it belongs to.
 
 Two log lines mean that this is wrong in production: `could not resolve a client address`, and an address `which is not a public address`. On your own machine, where nothing writes the header, one or the other is normal. The first also comes when `disableIpTracking` is on, since Better Auth then gives the plugin no address, and every sign-up goes through unchecked. Other setups are in [the visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-better-auth).
 
