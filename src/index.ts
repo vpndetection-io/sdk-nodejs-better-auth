@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getIP } from 'better-auth/api';
 import { VPNDetection } from 'vpndetection';
-import { bindSelectors, createCore, warnUnknownOptions } from 'vpndetection/middleware';
+import { bindSelectors, createCore, warnUnknownOptions, withoutPort } from 'vpndetection/middleware';
 import type { IpSelector, Lookup, MiddlewareOptions } from 'vpndetection/middleware';
 
 export type { BlockCondition, IpSelector, Lookup, NumericBound } from 'vpndetection/middleware';
@@ -184,13 +184,6 @@ function withoutPorts(request: AuthRequest): Headers {
     }
     return headers;
 }
-
-function withoutPort(entry: string): string {
-    return WITH_PORT.exec(entry)?.slice(1).find((address) => address !== undefined) ?? entry;
-}
-
-// `192.0.2.1:443`, `[2001:db8::1]:443` or `[2001:db8::1]`: a bare IPv6 address has colons of its own.
-const WITH_PORT = /^(?:\[([^\]]+)\](?::\d+)?|([\d.]+):\d+)$/;
 
 const selectors = bindSelectors<AuthRequest>(view);
 

@@ -518,3 +518,13 @@ test('builds as the README does, and the key reaches the API, set and unset', as
         }
     }
 });
+
+// Better Auth's own address has its port read off before the core sees it, and a header of yours does not.
+test('an address written with its port on a header of yours is checked, and refused', async () => {
+    const { client, asked } = stubClient();
+    const { auth } = makeAuth(vpndetection({
+        client: client, blockCondition: { isVpn: true }, ipSelector: headerIpSelector('cf-connecting-ip'),
+    }));
+    assert.equal((await signUp(auth, { 'cf-connecting-ip': `${PUBLIC_IP}:51234` })).status, 403);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+});
